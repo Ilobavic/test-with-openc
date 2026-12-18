@@ -7,7 +7,7 @@ import { api, downloadCsv } from '../lib/api'
 import { cn, fmtDate, fmtShort } from '../lib/utils'
 import { TASK_STATUS } from '../lib/constants'
 import { Avatar, Badge, Button, Card, CardContent, CardHeader, CardTitle, CardDescription, EmptyState, ErrorState, PageHeader, ProgressBar, SegmentedControl, Select, Skeleton } from '../components/ui'
-import { ChartTooltip, StatusDonut, STATUS_COLORS, LegendDot, CHART } from '../components/charts'
+import { ChartTooltip, StatusDonut, STATUS_COLORS, PRIORITY_COLORS, LegendDot } from '../components/charts'
 import { ActivityFeed, StatCard } from '../components/shared'
 
 const RANGES = [
@@ -65,8 +65,8 @@ export default function Analytics() {
   }
 
   const s = data?.summary
-  const statusData = useMemo(() => (data?.tasksByStatus || []).map((d) => ({ ...d, label: TASK_STATUS[d.name]?.label || d.name, color: STATUS_COLORS[d.name] || '#94a3b8' })), [data])
-  const priorityData = useMemo(() => (data?.tasksByPriority || []).map((d) => ({ ...d, name: d.name.charAt(0) + d.name.slice(1).toLowerCase() })), [data])
+  const statusData = useMemo(() => (data?.tasksByStatus || []).map((d) => ({ name: d.status, value: d.count, label: TASK_STATUS[d.status]?.label || d.status, color: STATUS_COLORS[d.status] || '#94a3b8' })), [data])
+  const priorityData = useMemo(() => (data?.tasksByPriority || []).map((d) => ({ name: d.priority.charAt(0) + d.priority.slice(1).toLowerCase(), value: d.total, color: PRIORITY_COLORS[d.priority] || '#6366f1' })), [data])
   const weekly = data?.weekly || []
   const maxTeam = Math.max(1, ...(data?.teamPerformance || []).map((m) => m.assigned || 0))
 
@@ -206,7 +206,7 @@ export default function Analytics() {
                       <li key={p.id}>
                         <div className="flex items-center justify-between gap-3 text-[13px]">
                           <span className="flex min-w-0 items-center gap-2"><span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: {indigo:'#6366f1',blue:'#3b82f6',violet:'#8b5cf6',emerald:'#10b981',amber:'#f59e0b',rose:'#f43f5e',cyan:'#06b6d4',slate:'#94a3b8'}[p.color] || '#6366f1' }} /><span className="truncate font-medium text-ink">{p.name}</span></span>
-                          <span className="shrink-0 text-ink-muted tabular-nums">{p.done}/{p.total} · {p.progress}%</span>
+                          <span className="shrink-0 text-ink-muted tabular-nums">{p.completed}/{p.taskCount} · {p.progress}%</span>
                         </div>
                         <div className="mt-1.5"><ProgressBar value={p.progress} tone={p.progress === 100 ? 'emerald' : 'brand'} size="sm" label={`${p.name} progress`} /></div>
                       </li>

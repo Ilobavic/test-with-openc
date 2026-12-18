@@ -10,7 +10,7 @@ import { useToast } from '../context/ToastContext'
 import { api } from '../lib/api'
 import { cn } from '../lib/utils'
 import { ROLE, ROLE_RANK } from '../lib/constants'
-import { Avatar, Badge, Button, Card, CardContent, CardHeader, CardTitle, CardDescription, ConfirmDialog, Field, Input, PageHeader, Select, Tabs, Textarea, Toggle } from '../components/ui'
+import { Avatar, Badge, Button, Card, CardContent, CardHeader, CardTitle, CardDescription, ConfirmDialog, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, Toggle } from '../components/ui'
 
 const profileSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(60),

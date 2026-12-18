@@ -24,15 +24,17 @@
 - Frontend build blocker: `@hookform/resolvers` package export resolution failed under Vite/Rollup in this environment; added explicit Vite aliases in `vite.config.js` to the shipped dist modules (workaround). Build passes after fix.
 - Test setup issue: `src/test/setup.js` guarded for node-environment tests (window/Element checks) to avoid server-test crashes.
 - API test harness issues fixed: wrote `server/tests/api.test.js` as valid UTF-8 (no BOM), node env config, and aligned assertions with actual API behavior (duplicate register returns 409; search response shape is grouped by entity arrays).
+- `src/pages/Settings.jsx`: `Modal` was used but not imported (crashed the page); added to the UI import.
+- `src/pages/Analytics.jsx`: chart data mapping assumed `{name,value}` but the API returns `{status,count}` (statuses) and `{priority,total,done,open}` (priorities), and project rows use `completed/taskCount`; fixed mappings (found via the Playwright navigation smoke test, which caught a runtime crash).
 
 ## Tests (actually run)
 - `npm run build` — **PASS** (Vite production build).
 - `npx vitest run` (full suite) — **PASS**: 3 test files, 19 tests (`src/lib/utils.test.js` 4, `src/components/ui/EmptyState.test.jsx` 1 RTL, `server/tests/api.test.js` 14 supertest against Prisma test DB `file:./test.db` reset via `prisma db push --force-reset`).
 - `npx vitest run --config vitest.server.config.js` (API-only) — **PASS** (14 tests).
+- `npx playwright test` (Chromium) — **PASS**: 2 E2E tests (`e2e/smoke.spec.js` login → dashboard; `e2e/navigation.spec.js` visits projects/tasks/team/messages/calendar/files/analytics/notifications/settings, checks each h1 renders, no error states, no uncaught page errors).
 
 ## Not run / outstanding
-- No live browser smoke test of the running Vite app in this pass (API server was already running from earlier shell; restart recommended to ensure latest server code is loaded).
-- Playwright config + `e2e/smoke.spec.js` added but **not executed** (browsers may need install: `npm run test:e2e:install`).
 - No RTL component/page tests beyond the small `EmptyState` test.
+- E2E covers navigation/rendering, not every CRUD interaction (create/edit/delete flows) in the browser.
 - Some UX/product features may still need polish (e.g. richer task dependencies/recurring UI, onboarding flow, more granular empty/loading states across every edge case). These were not fully re-verified end-to-end in a browser.
 - If E2E mutates data, re-seed with `node prisma/seed.js`.

@@ -62,6 +62,14 @@ export default function Topbar({ onOpenMobile, onOpenPalette, onOpenShortcuts, o
     return () => window.removeEventListener('nexus:notifications:refresh', onRefresh)
   }, [loadNotifications])
 
+  // Poll as a fallback when realtime is unavailable (e.g. serverless deploys).
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') loadNotifications()
+    }, 30000)
+    return () => clearInterval(id)
+  }, [loadNotifications])
+
   useEffect(() => {
     const base = 'NEXUS — Project management, unified'
     document.title = notifs.unreadCount > 0 ? `(${notifs.unreadCount}) ${base}` : base

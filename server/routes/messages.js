@@ -253,7 +253,7 @@ router.get(
     if (q.length < 2) return res.json({ items: [] })
     const items = await prisma.message.findMany({
       where: {
-        body: { contains: q },
+        body: { contains: q, mode: 'insensitive' },
         conversation: { workspaceId: req.workspaceId, members: { some: { userId: req.user.id } } },
       },
       include: {

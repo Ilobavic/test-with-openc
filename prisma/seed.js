@@ -1,9 +1,9 @@
 import 'dotenv/config'
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
-import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { saveStoredFile } from '../server/lib/storage.js'
 
 const prisma = new PrismaClient()
 const DAY = 86400000
@@ -472,13 +472,10 @@ async function main() {
   }
 
   // ------------------------------------------------------------------ files
-  const uploadRoot = path.resolve(process.cwd(), process.env.UPLOAD_DIR || 'uploads')
   async function seedFile(wsId, project, uploader, name, mime, content) {
-    const dir = path.join(uploadRoot, wsId)
-    fs.mkdirSync(dir, { recursive: true })
     const storedName = `${crypto.randomUUID()}${path.extname(name)}`
     const buf = Buffer.from(content, 'utf8')
-    fs.writeFileSync(path.join(dir, storedName), buf)
+    await saveStoredFile({ workspaceId: wsId, storedName, buffer: buf, contentType: mime })
     await prisma.uploadedFile.create({
       data: { workspaceId: wsId, projectId: project?.id || null, uploadedById: users[uploader].id, name, storedName, mimeType: mime, size: buf.length, createdAt: days(-Math.floor(rand() * 12) - 1, 12) },
     })

@@ -38,8 +38,8 @@ export default function Notifications() {
   const [busy, setBusy] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setLoading(true)
     setError('')
     try {
       const qs = new URLSearchParams()
@@ -51,13 +51,21 @@ export default function Notifications() {
       setUnreadCount(res.unreadCount ?? 0)
       setTypes(res.types || {})
     } catch (err) {
-      setError(err.message || 'Could not load notifications')
+      if (!quiet) setError(err.message || 'Could not load notifications')
     } finally {
-      setLoading(false)
+      if (!quiet) setLoading(false)
     }
   }, [filter, typeFilter])
 
   useEffect(() => { load() }, [load])
+
+  // Poll as a fallback when realtime is unavailable (e.g. serverless deploys).
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') load({ quiet: true })
+    }, 30000)
+    return () => clearInterval(id)
+  }, [load])
 
   // Realtime: prepend incoming notification when it belongs to this workspace (or no workspace)
   useSocketEvent('notification:new', (n) => {

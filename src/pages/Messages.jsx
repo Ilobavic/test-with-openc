@@ -126,9 +126,9 @@ export default function Messages() {
 
   // ---------------------------------------------------------------- load thread
   const loadThread = useCallback(
-    async (id) => {
+    async (id, { quiet = false } = {}) => {
       if (!activeWorkspaceId || !id) return
-      setThreadLoading(true)
+      if (!quiet) setThreadLoading(true)
       setThreadError('')
       try {
         const res = await api.get(`/workspaces/${activeWorkspaceId}/messages/${id}`)
@@ -138,10 +138,12 @@ export default function Messages() {
         setConversations((prev) => prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c)))
       } catch (err) {
         if (activeIdRef.current !== id) return
-        setThread(null)
-        setThreadError(err.message || 'Could not load this conversation')
+        if (!quiet) {
+          setThread(null)
+          setThreadError(err.message || 'Could not load this conversation')
+        }
       } finally {
-        setThreadLoading(false)
+        if (!quiet) setThreadLoading(false)
       }
     },
     [activeWorkspaceId],
@@ -154,6 +156,16 @@ export default function Messages() {
     if (!activeId) return
     loadThread(activeId)
   }, [activeId, loadThread])
+
+  // Poll as a fallback when realtime is unavailable (e.g. serverless deploys).
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      loadConversations({ quiet: true })
+      if (activeId) loadThread(activeId, { quiet: true })
+    }, 15000)
+    return () => clearInterval(id)
+  }, [loadConversations, loadThread, activeId])
 
   // Scroll to the newest message when a thread opens or a message arrives.
   useEffect(() => {

@@ -18,7 +18,7 @@ router.get(
       prisma.project.findMany({
         where: {
           workspaceId: req.workspaceId,
-          OR: [{ name: { contains: q } }, { description: { contains: q } }],
+          OR: [{ name: { contains: q, mode: 'insensitive' } }, { description: { contains: q, mode: 'insensitive' } }],
         },
         select: { id: true, name: true, status: true, color: true, archived: true },
         take: 6,
@@ -26,7 +26,7 @@ router.get(
       prisma.task.findMany({
         where: {
           workspaceId: req.workspaceId,
-          OR: [{ title: { contains: q } }, { description: { contains: q } }],
+          OR: [{ title: { contains: q, mode: 'insensitive' } }, { description: { contains: q, mode: 'insensitive' } }],
         },
         select: {
           id: true, title: true, status: true, priority: true, dueDate: true,
@@ -38,19 +38,19 @@ router.get(
       prisma.workspaceMember.findMany({
         where: {
           workspaceId: req.workspaceId,
-          user: { OR: [{ name: { contains: q } }, { email: { contains: q } }, { title: { contains: q } }] },
+          user: { OR: [{ name: { contains: q, mode: 'insensitive' } }, { email: { contains: q, mode: 'insensitive' } }, { title: { contains: q, mode: 'insensitive' } }] },
         },
         select: { userId: true, role: true, user: { select: { id: true, name: true, email: true, avatarUrl: true, title: true } } },
         take: 5,
       }),
       prisma.uploadedFile.findMany({
-        where: { workspaceId: req.workspaceId, name: { contains: q } },
+        where: { workspaceId: req.workspaceId, name: { contains: q, mode: 'insensitive' } },
         select: { id: true, name: true, mimeType: true, size: true, projectId: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
         take: 5,
       }),
       prisma.calendarEvent.findMany({
-        where: { workspaceId: req.workspaceId, OR: [{ title: { contains: q } }, { description: { contains: q } }] },
+        where: { workspaceId: req.workspaceId, OR: [{ title: { contains: q, mode: 'insensitive' } }, { description: { contains: q, mode: 'insensitive' } }] },
         select: { id: true, title: true, start: true, type: true, color: true },
         orderBy: { start: 'desc' },
         take: 4,

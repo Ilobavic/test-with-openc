@@ -4,6 +4,9 @@ dist
 prisma/dev.db
 prisma/dev.db-journal
 prisma/test.db
+.pgdata
+.pgdata-dev
+.vercel
 uploads/*
 !uploads/.gitkeep
 test-results

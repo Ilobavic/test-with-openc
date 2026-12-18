@@ -5,13 +5,21 @@ import request from 'supertest'
 
 process.env.NODE_ENV = 'test'
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret-1234567890'
-process.env.DATABASE_URL = 'file:./test.db'
 
-execSync('npx prisma db push --skip-generate --force-reset', {
-  cwd: process.cwd(),
-  stdio: 'pipe',
-  env: { ...process.env, DATABASE_URL: 'file:./test.db' },
-})
+// API tests need PostgreSQL. Locally run:
+//   node scripts/with-postgres.mjs -- npx vitest run --config vitest.server.config.js
+// Without a Postgres DATABASE_URL the suite is skipped.
+const hasPostgres = Boolean(process.env.DATABASE_URL?.startsWith('postgres'))
+
+if (hasPostgres) {
+  execSync('npx prisma db push --skip-generate --force-reset', {
+    cwd: process.cwd(),
+    stdio: 'pipe',
+    env: process.env,
+  })
+} else {
+  console.warn('[api tests] Skipped: set a PostgreSQL DATABASE_URL (npm run test:api) to run them.')
+}
 
 const { createApp } = await import('../app.js')
 const { prisma } = await import('../lib/prisma.js')
@@ -19,7 +27,7 @@ const { prisma } = await import('../lib/prisma.js')
 const app = createApp()
 function auth(token) { return { Authorization: 'Bearer ' + token } }
 
-describe('NEXUS API', () => {
+describe.skipIf(!hasPostgres)('NEXUS API', () => {
   let token
   let user
   let workspaceId

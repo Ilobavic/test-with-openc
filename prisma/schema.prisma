@@ -1,13 +1,15 @@
-// NEXUS database schema — SQLite + Prisma
-// NOTE: SQLite does not support native enums; enum-like fields are strings
-// validated with Zod at the API boundary.
+// NEXUS database schema — PostgreSQL + Prisma
+// NOTE: enum-like fields are strings validated with Zod at the API boundary.
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // Vercel serverless runs on Amazon Linux; include its engine targets so the
+  // Prisma query engine is bundled for the deployed function.
+  binaryTargets = ["native", "rhel-openssl-1.1.x", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 

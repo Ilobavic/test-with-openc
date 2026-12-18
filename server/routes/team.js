@@ -30,7 +30,7 @@ router.get(
       where: {
         workspaceId: req.workspaceId,
         ...(role ? { role } : {}),
-        ...(q ? { user: { OR: [{ name: { contains: q } }, { email: { contains: q } }, { title: { contains: q } }] } } : {}),
+        ...(q ? { user: { OR: [{ name: { contains: q, mode: 'insensitive' } }, { email: { contains: q, mode: 'insensitive' } }, { title: { contains: q, mode: 'insensitive' } }] } } : {}),
       },
       include: { user: { select: memberSelect } },
       orderBy: [{ role: 'asc' }, { joinedAt: 'asc' }],

@@ -59,7 +59,7 @@ router.get(
       archived: archived === 'true' ? true : archived === 'all' ? undefined : false,
       ...(status && STATUSES.includes(status) ? { status } : {}),
       ...(priority && PRIORITIES.includes(priority) ? { priority } : {}),
-      ...(q ? { OR: [{ name: { contains: q } }, { description: { contains: q } }] } : {}),
+      ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { description: { contains: q, mode: 'insensitive' } }] } : {}),
     }
 
     const [projects, groups] = await Promise.all([

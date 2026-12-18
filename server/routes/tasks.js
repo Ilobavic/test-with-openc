@@ -150,9 +150,9 @@ router.get(
       ...(q
         ? {
             OR: [
-              { title: { contains: q } },
-              { description: { contains: q } },
-              { project: { name: { contains: q } } },
+              { title: { contains: q, mode: 'insensitive' } },
+              { description: { contains: q, mode: 'insensitive' } },
+              { project: { name: { contains: q, mode: 'insensitive' } } },
             ],
           }
         : {}),

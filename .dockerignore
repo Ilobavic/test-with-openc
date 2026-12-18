@@ -1,0 +1,15 @@
+node_modules
+dist
+.env
+.env.*
+uploads
+prisma/dev.db
+prisma/dev.db-journal
+prisma/test.db
+test-results
+playwright-report
+coverage
+.git
+.gitignore
+e2e
+*.log

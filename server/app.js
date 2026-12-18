@@ -2,6 +2,9 @@ import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { ApiError } from './lib/http.js'
 
 import authRoutes from './routes/auth.js'
@@ -19,12 +22,21 @@ import searchRoutes from './routes/search.js'
 
 const isTest = () => process.env.NODE_ENV === 'test'
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const DIST_DIR = path.resolve(__dirname, '..', 'dist')
+
 function allowedOrigins() {
   const raw = process.env.CLIENT_ORIGIN || 'http://localhost:5173'
-  return raw
+  const list = raw
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
+  // On Vercel, also trust the deployment's own URLs so same-origin requests
+  // work even if CLIENT_ORIGIN was not configured.
+  for (const key of ['VERCEL_URL', 'VERCEL_PROJECT_PRODUCTION_URL', 'VERCEL_BRANCH_URL']) {
+    if (process.env[key]) list.push(`https://${process.env[key]}`)
+  }
+  return list
 }
 
 export function corsOptions() {
@@ -44,6 +56,9 @@ export function corsOptions() {
 }
 
 export function createApp() {
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16) {
+    throw new Error('JWT_SECRET must be set to a strong value (16+ chars)')
+  }
   const app = express()
   app.disable('x-powered-by')
   app.set('trust proxy', 1)
@@ -98,6 +113,19 @@ export function createApp() {
   app.use('/api/workspaces', workspaceRoutes)
 
   app.use('/api', (_req, _res, next) => next(new ApiError(404, 'Endpoint not found')))
+
+  // ------------------------------------------- production frontend (dist/)
+  // Single-service deploy: serve the built Vite app and SPA-fallback all
+  // non-API GET routes to index.html. Skipped in dev/test or if not built.
+  if (process.env.NODE_ENV === 'production' && fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
+    app.use('/assets', express.static(path.join(DIST_DIR, 'assets'), { maxAge: '1y', immutable: true }))
+    app.use(express.static(DIST_DIR, { index: false, maxAge: '1h' }))
+    app.get('*', (req, res, next) => {
+      if (req.method !== 'GET' || req.path.startsWith('/api')) return next()
+      res.setHeader('Cache-Control', 'no-cache')
+      res.sendFile(path.join(DIST_DIR, 'index.html'))
+    })
+  }
 
   // ------------------------------------------------------- error handling
   // eslint-disable-next-line no-unused-vars

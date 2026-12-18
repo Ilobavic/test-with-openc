@@ -8,6 +8,7 @@
     "dev": "concurrently -n API,WEB -c magenta,cyan \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "node --watch server/index.js",
     "dev:client": "vite",
+    "dev:db": "node scripts/dev-postgres.mjs",
     "start": "node server/index.js",
     "build": "vite build",
     "preview": "vite preview",
@@ -19,6 +20,7 @@
     "setup": "prisma generate && prisma db push && node prisma/seed.js",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:api": "node scripts/with-postgres.mjs -- npx vitest run --config vitest.server.config.js",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium"
   },
@@ -28,6 +30,7 @@
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
     "@prisma/client": "^6.2.1",
+    "@vercel/blob": "^3.0.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
@@ -54,6 +57,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "concurrently": "^9.1.2",
+    "embedded-postgres": "^18.7.0-beta.19",
     "jsdom": "^25.0.1",
     "postcss": "^8.4.49",
     "prisma": "^6.2.1",

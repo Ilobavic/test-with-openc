@@ -1,17 +1,16 @@
 import { Router } from 'express'
 import multer from 'multer'
 import path from 'node:path'
-import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { prisma } from '../lib/prisma.js'
 import { ApiError, asyncHandler, like } from '../lib/http.js'
 import { requireAuth, requireWorkspace, canManage } from '../lib/auth.js'
 import { logActivity } from '../lib/services.js'
+import { saveStoredFile, openStoredFile, deleteStoredFile, usingBlobStorage } from '../lib/storage.js'
 
 const router = Router({ mergeParams: true })
 router.use(requireAuth, requireWorkspace())
 
-export const UPLOAD_ROOT = path.resolve(process.cwd(), process.env.UPLOAD_DIR || 'uploads')
 const MAX_MB = Number(process.env.MAX_UPLOAD_MB) || 10
 const MAX_BYTES = MAX_MB * 1024 * 1024
 
@@ -34,21 +33,10 @@ export const ALLOWED_TYPES = {
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['.pptx'],
 }
 
-const storage = multer.diskStorage({
-  destination(req, _file, cb) {
-    const dir = path.join(UPLOAD_ROOT, req.workspaceId)
-    fs.mkdir(dir, { recursive: true }, (err) => cb(err, dir))
-  },
-  filename(_req, file, cb) {
-    const allowed = ALLOWED_TYPES[file.mimetype] || []
-    const ext = path.extname(file.originalname).toLowerCase()
-    const safeExt = allowed.includes(ext) ? ext : allowed[0] || ''
-    cb(null, `${crypto.randomUUID()}${safeExt}`)
-  },
-})
-
+// Files are buffered in memory and then written to disk (local) or Blob
+// (Vercel) by the storage abstraction.
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: MAX_BYTES, files: 1, fields: 5 },
   fileFilter(_req, file, cb) {
     const allowed = ALLOWED_TYPES[file.mimetype]
@@ -58,6 +46,13 @@ const upload = multer({
     cb(null, true)
   },
 })
+
+function storedNameFor(file) {
+  const allowed = ALLOWED_TYPES[file.mimetype] || []
+  const ext = path.extname(file.originalname).toLowerCase()
+  const safeExt = allowed.includes(ext) ? ext : allowed[0] || ''
+  return `${crypto.randomUUID()}${safeExt}`
+}
 
 function fileCategory(mime) {
   if (mime.startsWith('image/')) return 'image'
@@ -97,7 +92,7 @@ router.get(
       where: {
         workspaceId: req.workspaceId,
         ...(projectId ? { projectId: projectId === 'none' ? null : projectId } : {}),
-        ...(q ? { OR: [{ name: { contains: q } }, { mimeType: { contains: q } }] } : {}),
+        ...(q ? { OR: [{ name: { contains: q, mode: 'insensitive' } }, { mimeType: { contains: q, mode: 'insensitive' } }] } : {}),
       },
       include: fileInclude,
       orderBy: { createdAt: 'desc' },
@@ -113,7 +108,7 @@ router.get(
         images: shaped.filter((f) => f.category === 'image').length,
         documents: shaped.filter((f) => f.category === 'document' || f.category === 'pdf' || f.category === 'text').length,
       },
-      limits: { maxMb: MAX_MB, allowed: Object.keys(ALLOWED_TYPES) },
+      limits: { maxMb: MAX_MB, allowed: Object.keys(ALLOWED_TYPES), storage: usingBlobStorage ? 'blob' : 'disk' },
     })
   }),
 )
@@ -131,20 +126,31 @@ router.post(
   },
   asyncHandler(async (req, res) => {
     if (!req.file) throw new ApiError(400, 'No file was uploaded')
-    const cleanup = () => fs.promises.unlink(req.file.path).catch(() => {})
+    if (process.env.VERCEL && !usingBlobStorage) {
+      throw new ApiError(503, 'File storage is not configured. Set BLOB_READ_WRITE_TOKEN in the deployment environment.')
+    }
+    const storedName = storedNameFor(req.file)
+    let saved = false
     try {
       const projectId = typeof req.body.projectId === 'string' && req.body.projectId ? req.body.projectId : null
       if (projectId) {
         const project = await prisma.project.findFirst({ where: { id: projectId, workspaceId: req.workspaceId } })
         if (!project) throw new ApiError(422, 'Project not found in this workspace')
       }
+      await saveStoredFile({
+        workspaceId: req.workspaceId,
+        storedName,
+        buffer: req.file.buffer,
+        contentType: req.file.mimetype,
+      })
+      saved = true
       const file = await prisma.uploadedFile.create({
         data: {
           workspaceId: req.workspaceId,
           projectId,
           uploadedById: req.user.id,
           name: safeName(req.file.originalname),
-          storedName: req.file.filename,
+          storedName,
           mimeType: req.file.mimetype,
           size: req.file.size,
         },
@@ -160,7 +166,7 @@ router.post(
       })
       res.status(201).json({ file: shape(file) })
     } catch (err) {
-      await cleanup()
+      if (saved) await deleteStoredFile(req.workspaceId, storedName)
       throw err
     }
   }),
@@ -175,20 +181,13 @@ async function findFile(req) {
   return file
 }
 
-function resolveStored(file) {
-  const abs = path.resolve(UPLOAD_ROOT, file.workspaceId, file.storedName)
-  const root = path.resolve(UPLOAD_ROOT, file.workspaceId)
-  if (!abs.startsWith(root + path.sep)) throw new ApiError(400, 'Invalid file path')
-  return abs
-}
-
 // --------------------------------------------------------------- download
 router.get(
   '/:fileId/download',
   asyncHandler(async (req, res) => {
     const file = await findFile(req)
-    const abs = resolveStored(file)
-    if (!fs.existsSync(abs)) throw new ApiError(404, 'The stored file is missing from disk')
+    const stored = await openStoredFile(file.workspaceId, file.storedName)
+    if (!stored) throw new ApiError(404, 'The stored file is missing from storage')
     res.setHeader('Content-Type', file.mimeType)
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate')
@@ -196,7 +195,7 @@ router.get(
       'Content-Disposition',
       `${req.query.inline === '1' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
     )
-    fs.createReadStream(abs).pipe(res)
+    stored.stream.pipe(res)
   }),
 )
 
@@ -209,7 +208,7 @@ router.delete(
       throw new ApiError(403, 'You can only delete files you uploaded')
     }
     await prisma.uploadedFile.delete({ where: { id: file.id } })
-    fs.promises.unlink(resolveStored(file)).catch(() => {})
+    await deleteStoredFile(file.workspaceId, file.storedName)
     await logActivity({
       workspaceId: req.workspaceId,
       actorId: req.user.id,
